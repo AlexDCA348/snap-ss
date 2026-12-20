@@ -125,7 +125,16 @@ import type { GameState, LocationIndex, PlayerId } from '../game/types';
 const REVEAL_STEP_MS = 520;
 /** Pause supplémentaire quand une carte déclenche un effet au révélé. */
 const REVEAL_EFFECT_PAUSE_MS = 420;
+import { DECK_SIZE, shufflePlayableIds } from '../game/deckPool';
 import { useDeckStore } from './deckStore';
+
+/** Incrémenté pour invalider les timeouts de révélation encore en vol. */
+let revealSeq = 0;
+
+function bumpRevealSeq(): number {
+  revealSeq += 1;
+  return revealSeq;
+}
 
 interface GameStore {
   state: GameState;
@@ -191,6 +200,8 @@ interface GameStore {
   endTurn: () => void;
   inspectCard: (uid: string | null) => void;
   inspectLocation: (lane: LocationIndex | null) => void;
+  /** Annule l’animation de révélation (retour menu, nouvelle partie). */
+  abortReveal: () => void;
 }
 
 export const useGame = create<GameStore>((set, get) => ({
@@ -223,12 +234,41 @@ export const useGame = create<GameStore>((set, get) => ({
   lastInfinityRealConditions: false,
   inspectedUid: null,
   inspectedLane: null,
+  abortReveal: () => {
+    bumpRevealSeq();
+    set({
+      resolving: false,
+      ptolemyArrowBursts: [],
+      miloImpactBursts: [],
+      aioliaPlasmaBursts: [],
+      babelFireballBursts: [],
+      aiolosArrowBursts: [],
+      ikkiPhoenixBursts: [],
+      jamianCrowBursts: [],
+      shiryuDragonBursts: [],
+      shuraBladeBursts: [],
+      shuraSummonBursts: [],
+      siriusBloomBursts: [],
+      blackPegasusCostBursts: [],
+      sagittariusArmorMergeBursts: [],
+      deathmaskSoulBursts: [],
+      aldebaranImpactBursts: [],
+      ichiClawBursts: [],
+      hyogaFrostBursts: [],
+      sagaDuplicateBursts: [],
+      capellaDiskBursts: [],
+      guiltySacrificeBursts: [],
+      danteChainBursts: [],
+      andromedaRelocateBursts: [],
+    });
+  },
   newGame: () => {
+    bumpRevealSeq();
     const deckStore = useDeckStore.getState();
     const active = deckStore.getActiveDeck();
     const playerDeckIds = deckStore.isActiveDeckValid()
       ? active.cardIds
-      : undefined;
+      : shufflePlayableIds(DECK_SIZE);
     set((s) => ({
       matchSerial: s.matchSerial + 1,
       lastInfinityDeckIds: null,
@@ -262,6 +302,7 @@ export const useGame = create<GameStore>((set, get) => ({
     }));
   },
   newInfinityGame: (deckIds, realConditions = false) => {
+    bumpRevealSeq();
     const ids = deckIds.slice(0, 12);
     set((s) => ({
       matchSerial: s.matchSerial + 1,
@@ -310,6 +351,7 @@ export const useGame = create<GameStore>((set, get) => ({
   endTurn: () => {
     const { state: current, resolving } = get();
     if (current.phase !== 'play' || resolving) return;
+    const seq = bumpRevealSeq();
     set({
       resolving: true,
       inspectedUid: null,
@@ -339,6 +381,7 @@ export const useGame = create<GameStore>((set, get) => ({
     });
     // Run AI in a microtask so the "thinking" indicator shows up.
     setTimeout(() => {
+      if (seq !== revealSeq) return;
       const afterAi = aiTakeTurn(current);
       const afterReveal = endTurn(afterAi);
       const timeline = buildRevealTimeline(afterAi, afterReveal);
@@ -375,6 +418,7 @@ export const useGame = create<GameStore>((set, get) => ({
 
       const clearBurst = (sourceUid: string, durationMs: number) => {
         setTimeout(() => {
+          if (seq !== revealSeq) return;
           set((prev) => ({
             ptolemyArrowBursts: prev.ptolemyArrowBursts.filter(
               (b) => b.sourceUid !== sourceUid,
@@ -506,6 +550,7 @@ export const useGame = create<GameStore>((set, get) => ({
 
         const at = elapsed;
         setTimeout(() => {
+          if (seq !== revealSeq) return;
           set((prev) => ({
             state: frame.state,
             ptolemyArrowBursts: [...prev.ptolemyArrowBursts, ...stepPtolemy],
@@ -596,16 +641,22 @@ export const useGame = create<GameStore>((set, get) => ({
 
       // 3) Résolution finale : Jamian, comète Shiryu, phénix Ikki, tour suivant.
       setTimeout(() => {
+        if (seq !== revealSeq) return;
         if (jamianBursts.length > 0) {
           set({
             state: beforeJamian,
-            resolving: false,
+            resolving: true,
             shiryuDragonBursts: shiryuBursts,
             ikkiPhoenixBursts: ikkiBursts,
             jamianCrowBursts: jamianBursts,
           });
           setTimeout(() => {
-            set({ state: afterReveal, jamianCrowBursts: [] });
+            if (seq !== revealSeq) return;
+            set({
+              state: afterReveal,
+              resolving: false,
+              jamianCrowBursts: [],
+            });
           }, JAMIAN_CROWS_MS);
         } else {
           set({
@@ -617,10 +668,16 @@ export const useGame = create<GameStore>((set, get) => ({
           });
         }
         if (shiryuBursts.length > 0) {
-          setTimeout(() => set({ shiryuDragonBursts: [] }), SHIRYU_DRAGON_MS);
+          setTimeout(() => {
+            if (seq !== revealSeq) return;
+            set({ shiryuDragonBursts: [] });
+          }, SHIRYU_DRAGON_MS);
         }
         if (ikkiBursts.length > 0) {
-          setTimeout(() => set({ ikkiPhoenixBursts: [] }), IKKI_PHOENIX_MS);
+          setTimeout(() => {
+            if (seq !== revealSeq) return;
+            set({ ikkiPhoenixBursts: [] });
+          }, IKKI_PHOENIX_MS);
         }
       }, elapsed);
     }, 600);

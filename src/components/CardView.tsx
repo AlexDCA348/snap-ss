@@ -363,7 +363,7 @@ export function CardView({
             ? 'from-slate-950/95 via-blue-950/92 to-indigo-950/95'
             : 'from-cosmos-800/95 via-cosmos-700/90 to-shadow-700/95'
           : 'from-cosmos-900/80 via-cosmos-900/80 to-shadow-700/80 grayscale opacity-70',
-        selected ? 'outline outline-2 outline-cosmos-300' : '',
+        selected ? 'outline outline-2 outline-cosmos-200 card-frame--selected' : '',
         draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-default',
       ].join(' ')}
       type="button"

@@ -14,7 +14,6 @@ interface Props {
   onUnplay: (uid: string) => void;
   draggingCard: { uid: string; cost: number } | null;
   hoverLane?: LocationIndex | null;
-  touchPlay?: boolean;
   compact?: boolean;
   mini?: boolean;
 }
@@ -25,7 +24,6 @@ export function Board({
   onUnplay,
   draggingCard,
   hoverLane = null,
-  touchPlay,
   compact = false,
   mini = false,
 }: Props) {
@@ -77,7 +75,6 @@ export function Board({
             onUnplay={onUnplay}
             canDropPreview={canDrop}
             hoverLane={hoverLane}
-            touchPlay={touchPlay}
             compact={compact}
             mini={mini}
           />

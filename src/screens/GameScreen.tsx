@@ -55,6 +55,7 @@ export function GameScreen() {
   const danteChainBursts = useGame((s) => s.danteChainBursts);
   const shiryuDragonBursts = useGame((s) => s.shiryuDragonBursts);
   const matchSerial = useGame((s) => s.matchSerial);
+  const abortReveal = useGame((s) => s.abortReveal);
   const goToMenu = useAppStore((s) => s.goToMenu);
   const pendingReward = useCollectionStore((s) => s.pendingReward);
   const grantVictoryRewardForMatch = useCollectionStore((s) => s.grantVictoryRewardForMatch);
@@ -81,6 +82,7 @@ export function GameScreen() {
   const player = state.players.player;
 
   const handleMenu = () => {
+    abortReveal();
     goToMenu();
   };
 
@@ -109,6 +111,26 @@ export function GameScreen() {
     });
   };
 
+  const selectOrToggleCard = (uid: string) => {
+    if (selectedCardRef.current?.uid === uid) {
+      setSelectedCard(null);
+      return;
+    }
+    pickCard(uid);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedCard(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (state.phase !== 'play' || resolving) setSelectedCard(null);
+  }, [state.phase, resolving]);
+
   const touchDrag = useTouchCardDrag({
     enabled: touchPlay && state.phase === 'play' && !resolving,
     onDragStart: pickCard,
@@ -129,21 +151,20 @@ export function GameScreen() {
 
   const shellClass = compact
     ? 'game-screen--compact h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col gap-1 px-2 pt-[max(0.25rem,env(safe-area-inset-top))] pb-0'
-    : 'min-h-screen w-full px-4 py-6 max-w-[1280px] mx-auto flex flex-col gap-4';
+    : 'game-screen--desktop h-[100dvh] max-h-[100dvh] overflow-hidden w-full px-4 py-4 max-w-[1280px] mx-auto flex flex-col gap-3';
 
   return (
     <div className={shellClass}>
       <main
         className={[
           'flex-1 min-h-0 w-full',
-          compact ? 'overflow-hidden flex flex-col justify-start' : 'pb-52 max-sm:pb-56',
+          compact ? 'overflow-hidden flex flex-col justify-start' : 'min-h-0 pb-[13.5rem]',
         ].join(' ')}
       >
         <Board
           state={state}
           compact={compact}
           mini={mini}
-          touchPlay={touchPlay}
           draggingCard={selectedCard}
           hoverLane={touchDrag.hoverLane}
           onDropCard={playAtLane}
@@ -175,32 +196,47 @@ export function GameScreen() {
           >
             <div
               className={[
-                compact ? 'flex items-end gap-1.5 w-full game-hand' : 'w-full',
+                compact ? 'flex flex-col gap-1.5 w-full' : 'w-full',
                 'relative',
               ].join(' ')}
             >
               <div
-                data-deck-zone="player"
-                aria-hidden
-                className="pointer-events-none absolute right-1 bottom-2 w-8 h-10 opacity-0"
-              />
-              <Hand
-                hand={player.hand}
-                cosmos={player.cosmos}
-                maxCosmos={player.maxCosmos}
-                disabled={state.phase !== 'play' || resolving}
-                holoDisabled={selectedCard !== null}
-                hideCost={selectedCard !== null}
-                touchPlay={touchPlay}
-                compact={compact}
-                mini={mini}
-                selectedUid={selectedCard?.uid ?? null}
-                onDragStart={(uid) => pickCard(uid)}
-                onDragEnd={() => setSelectedCard(null)}
-                onPointerDownCard={
-                  touchPlay ? touchDrag.onPointerDown : undefined
-                }
-              />
+                className={[
+                  compact ? 'flex items-end gap-1.5 w-full game-hand' : 'w-full',
+                  'relative',
+                ].join(' ')}
+              >
+                <div
+                  data-deck-zone="player"
+                  aria-hidden
+                  className="pointer-events-none absolute right-1 bottom-2 w-8 h-10 opacity-0"
+                />
+                <Hand
+                  hand={player.hand}
+                  cosmos={player.cosmos}
+                  maxCosmos={player.maxCosmos}
+                  disabled={state.phase !== 'play' || resolving}
+                  holoDisabled={selectedCard !== null}
+                  hideCost={selectedCard !== null}
+                  touchPlay={touchPlay}
+                  compact={compact}
+                  mini={mini}
+                  selectedUid={selectedCard?.uid ?? null}
+                  onSelectCard={selectOrToggleCard}
+                  onDragStart={(uid) => pickCard(uid)}
+                  onDragEnd={() => setSelectedCard(null)}
+                  onPointerDownCard={
+                    touchPlay ? touchDrag.onPointerDown : undefined
+                  }
+                />
+              </div>
+              {selectedCard ? (
+                <p className="text-center text-[11px] text-cosmos-100/90 tracking-wide px-1">
+                  {compact
+                    ? 'Touchez un lieu pour jouer · retouche la carte pour annuler'
+                    : 'Cliquez un lieu pour jouer · Échap pour annuler'}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -234,10 +270,7 @@ export function GameScreen() {
       <IkkiPhoenixOverlay bursts={ikkiPhoenixBursts} compact={compact} />
       <JamianCrowOverlay bursts={jamianCrowBursts} compact={compact} />
       <DeathmaskSoulsOverlay bursts={deathmaskSoulBursts} compact={compact} />
-      <SagaDuplicateOverlay
-        bursts={sagaDuplicateBursts.filter((b) => b.side === 'player')}
-        compact={compact}
-      />
+      <SagaDuplicateOverlay bursts={sagaDuplicateBursts} compact={compact} />
       <AndromedaRelocateOverlay
         bursts={andromedaRelocateBursts}
         compact={compact}

@@ -29,8 +29,8 @@ const fade = { duration: 0.5 };
 
 /** Cercueil glacé de Camus — neige sur toute la lane (sans flou sur les cartes). */
 export function CamusSnowAura({ active, compact = false }: Props) {
-  const flakeCount = compact ? 32 : 52;
-  const dotCount = compact ? 40 : 72;
+  const flakeCount = compact ? 14 : 28;
+  const dotCount = compact ? 16 : 36;
 
   return (
     <AnimatePresence>

@@ -817,9 +817,8 @@ const ON_REVEAL: Record<string, OnRevealHandler> = {
     const def = getCardDef(dead.defId);
     const revived: CardInstance = {
       ...dead,
-      basePower: def.power,
+      basePower: dead.basePower,
       revealed: true,
-      // Reset transient flags (Ikki rebirth keeps its doubled basePower).
       silenced: false,
       playedTurn: state.turn,
     };
@@ -1365,7 +1364,17 @@ function applySanctuaryDoubleOngoing(
   }
 }
 
+const ongoingCache = new WeakMap<GameState, OngoingResult>();
+
 export function computeOngoing(state: GameState): OngoingResult {
+  const cached = ongoingCache.get(state);
+  if (cached) return cached;
+  const result = computeOngoingUncached(state);
+  ongoingCache.set(state, result);
+  return result;
+}
+
+function computeOngoingUncached(state: GameState): OngoingResult {
   const modifiers: Record<string, number> = {};
   const multipliers: Record<string, number> = {};
   const laneBonuses = emptyLaneBonuses();
@@ -2314,6 +2323,7 @@ function applyDestroyedCardEffects(
   state: GameState,
   destroyed: CardInstance[],
   lane: LocationIndex,
+  deathPowerByUid: Map<string, number> = new Map(),
 ): GameState {
   let next = state;
   for (const card of destroyed) {
@@ -2376,7 +2386,9 @@ function applyDestroyedCardEffects(
 
     if (def.ability.id === IKKI_DEATH_ABILITY_ID) {
       const ownerId = card.ownerId;
-      const doubled = Math.max(0, card.basePower) * 2;
+      const shown =
+        deathPowerByUid.get(card.uid) ?? Math.max(0, card.basePower);
+      const doubled = Math.max(0, shown) * 2;
       const reborn: CardInstance = {
         ...card,
         basePower: doubled,
@@ -2485,8 +2497,11 @@ export function destroyAtLane(
       (state.totalDestroyedPower ?? 0) + sumDestroyedCardsPower(state, destroyed),
     log: [...state.log, ...destroyLogs, ...protectLogs],
   };
+  const deathPowerByUid = new Map(
+    destroyed.map((c) => [c.uid, currentPower(state, c)] as const),
+  );
   return {
-    state: applyDestroyedCardEffects(baseState, destroyed, lane),
+    state: applyDestroyedCardEffects(baseState, destroyed, lane, deathPowerByUid),
     destroyed,
   };
 }
@@ -2555,8 +2570,11 @@ export function destroyAtLaneForced(
       (state.totalDestroyedPower ?? 0) + sumDestroyedCardsPower(state, destroyed),
     log: [...state.log, ...destroyLogs, ...protectLogs],
   };
+  const deathPowerByUid = new Map(
+    destroyed.map((c) => [c.uid, currentPower(state, c)] as const),
+  );
   return {
-    state: applyDestroyedCardEffects(baseState, destroyed, lane),
+    state: applyDestroyedCardEffects(baseState, destroyed, lane, deathPowerByUid),
     destroyed,
   };
 }

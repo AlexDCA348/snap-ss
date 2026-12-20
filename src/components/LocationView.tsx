@@ -55,7 +55,6 @@ interface Props {
   onUnplay: (uid: string) => void;
   canDropPreview?: { uid: string; cost: number } | null;
   hoverLane?: LocationIndex | null;
-  touchPlay?: boolean;
   compact?: boolean;
   mini?: boolean;
 }
@@ -67,7 +66,6 @@ export function LocationView({
   onUnplay,
   canDropPreview,
   hoverLane = null,
-  touchPlay = false,
   compact = false,
   mini = false,
 }: Props) {
@@ -95,9 +93,7 @@ export function LocationView({
     onRevealDisabled ||
     laneMaxCost !== null ||
     laneMinCost !== null;
-  const dropHighlight =
-    Boolean(canDropPreview) &&
-    (hover || touchPlay || hoverLane === laneIndex);
+  const dropHighlight = Boolean(canDropPreview);
   const laneCardSize = boardCardSize(compact, mini);
   const playerShunAura = isShunAuraActive(state, laneIndex, 'player');
   const aiShunAura = isShunAuraActive(state, laneIndex, 'ai');
@@ -137,16 +133,32 @@ export function LocationView({
         'relative flex-1 rounded-lg sm:rounded-2xl border border-white/10 overflow-hidden flex flex-col min-w-0 min-h-0 select-none',
         compact ? 'h-auto self-stretch justify-between' : 'h-full',
         dropHighlight
-          ? 'ring-2 ring-cosmos-400 shadow-cosmos cursor-pointer'
+          ? [
+              'ring-2 shadow-cosmos cursor-pointer lane-drop-ready',
+              hover || hoverLane === laneIndex
+                ? 'ring-cosmos-100 lane-drop-hot'
+                : 'ring-cosmos-300',
+            ].join(' ')
           : 'shadow-lg',
       ].join(' ')}
     >
-      {canDropPreview && touchPlay ? (
+      {canDropPreview ? (
         <button
           type="button"
           aria-label={`Jouer sur ${def.name}`}
-          className="absolute inset-0 z-[15] rounded-lg sm:rounded-2xl touch-manipulation"
+          className="absolute inset-0 z-40 rounded-lg sm:rounded-2xl touch-manipulation lane-drop-target"
           onClick={() => onDropCard(canDropPreview.uid, laneIndex)}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setHover(true);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setHover(false);
+            const uid = e.dataTransfer.getData('text/uid') || canDropPreview.uid;
+            if (uid) onDropCard(uid, laneIndex);
+          }}
         />
       ) : null}
       <LaneBackground
@@ -163,8 +175,8 @@ export function LocationView({
       <div
         className={[
           compact
-            ? 'relative z-10 shrink-0 flex flex-col overflow-hidden p-0.5'
-            : 'relative z-10 flex-1 flex flex-col min-h-0 overflow-hidden p-2',
+            ? 'relative z-20 shrink-0 flex flex-col overflow-hidden p-0.5 pointer-events-none'
+            : 'relative z-20 flex-1 flex flex-col min-h-0 overflow-hidden p-2 pointer-events-none',
         ].join(' ')}
         data-stop-lane-play
       >
@@ -196,9 +208,10 @@ export function LocationView({
       <div
         data-stop-lane-play
         className={[
-          'relative z-10 shrink-0',
+          'relative z-20 shrink-0',
           compact ? 'px-0.5 py-0.5' : 'px-2 py-2',
           onRevealDisabled ? 'ring-1 ring-stone-300/25' : '',
+          'pointer-events-auto',
         ].join(' ')}
       >
         <div
@@ -217,11 +230,19 @@ export function LocationView({
           />
           <button
             type="button"
-            onClick={() => inspectLocation(laneIndex)}
+            onClick={() => {
+              if (canDropPreview) {
+                onDropCard(canDropPreview.uid, laneIndex);
+                return;
+              }
+              inspectLocation(laneIndex);
+            }}
             className={[
               'group w-full text-center rounded-md transition-colors touch-manipulation',
-              compact ? 'px-0.5 py-0.5 min-h-[26px]' : 'px-2 py-2 min-h-[44px] rounded-lg',
-              'hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-400/70',
+              compact ? 'px-0.5 py-1 min-h-[36px]' : 'px-2 py-2 min-h-[44px] rounded-lg',
+              canDropPreview
+                ? 'pointer-events-none'
+                : 'hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-400/70',
             ].join(' ')}
             aria-label={`${def.name} — voir l'effet du lieu`}
           >
@@ -287,8 +308,8 @@ export function LocationView({
       <div
         className={[
           compact
-            ? 'relative z-10 shrink-0 flex flex-col overflow-hidden p-0.5'
-            : 'relative z-10 flex-1 flex flex-col min-h-0 overflow-hidden p-2',
+            ? 'relative z-20 shrink-0 flex flex-col overflow-hidden p-0.5 pointer-events-none'
+            : 'relative z-20 flex-1 flex flex-col min-h-0 overflow-hidden p-2 pointer-events-none',
         ].join(' ')}
         data-stop-lane-play
       >
@@ -431,7 +452,7 @@ function LaneCardZone({
     <div
       data-lane-zone={side}
       className={[
-        'flex flex-wrap justify-center content-center gap-1',
+        'flex flex-wrap justify-center content-center gap-1 pointer-events-auto',
         compact ? 'p-0.5' : 'p-1',
       ].join(' ')}
     >
@@ -457,9 +478,13 @@ function LaneCardZone({
         return (
           <div
             key={card?.uid ?? `slot-${side}-${index}`}
-            className="relative shrink-0 overflow-visible"
+            className={[
+              'relative shrink-0 overflow-visible',
+              card ? 'z-50' : 'pointer-events-none',
+            ].join(' ')}
             style={{ width: dims.width, height: dims.height }}
             data-lane-card={isRevealed && card ? card.uid : undefined}
+            data-lane-pending={isPending && card ? card.uid : undefined}
             data-lane-slot={`${side}-${index}`}
           >
             <div
@@ -513,10 +538,11 @@ function LaneCardZone({
                 <motion.div
                   key={card.uid}
                   layout
-                  className="absolute inset-0"
-                  initial={{ y: 30, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 card-play-slam"
+                  initial={{ y: 36, opacity: 0, scale: 0.86 }}
+                  animate={{ y: 0, opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 24 }}
                 >
                   <CardView
                     card={card}

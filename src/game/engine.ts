@@ -18,7 +18,11 @@ import {
   isIndestructible,
 } from './abilities';
 import { scoringPower } from './sagaIllusion';
-import { appendRevealedToSide, canPlaceCardOnSide } from './laneRules';
+import {
+  appendRevealedToSide,
+  canAddRevealedToSide,
+  canPlaceCardOnSide,
+} from './laneRules';
 import {
   applyLocationEndOfReveal,
   applyLocationSetupEffects,
@@ -331,6 +335,10 @@ export function revealPhaseUntilJamian(state: GameState): GameState {
     for (const k of [0, 1, 2] as LocationIndex[]) {
       for (const card of pending[k]) {
         const revealed: CardInstance = { ...card, revealed: true };
+        if (!canAddRevealedToSide(s, k, pid)) {
+          s = bounceUnplacedReveal(s, pid, k, card);
+          continue;
+        }
         s = appendRevealedToSide(s, k, pid, revealed);
         s = resolveRevealedCardOnLane(s, k, revealed.uid, pid);
       }
@@ -369,6 +377,49 @@ export function revealPhase(state: GameState): GameState {
   return startNextTurn(s);
 }
 
+/** Si le lieu s’est rempli pendant le révélé, la carte pending retourne en main. */
+export function bounceUnplacedReveal(
+  state: GameState,
+  pid: PlayerId,
+  lane: LocationIndex,
+  card: CardInstance,
+): GameState {
+  const player = state.players[pid];
+  const pending = {
+    0: player.pending[0].slice(),
+    1: player.pending[1].slice(),
+    2: player.pending[2].slice(),
+  };
+  pending[lane] = pending[lane].filter((c) => c.uid !== card.uid);
+  const name = getCardDef(card.defId).name;
+  return {
+    ...state,
+    players: {
+      ...state.players,
+      [pid]: {
+        ...player,
+        pending,
+        hand: [
+          ...player.hand,
+          {
+            ...card,
+            revealed: false,
+            playedTurn: undefined,
+            playedLane: undefined,
+          },
+        ],
+      },
+    },
+    log: [
+      ...state.log,
+      {
+        turn: state.turn,
+        text: `${name} retourne en main : ${state.locations[lane].name} est plein.`,
+      },
+    ],
+  };
+}
+
 function dedupeHandCardsFromLanes(state: GameState): GameState {
   const inHand = new Set<string>();
   for (const c of state.players.player.hand) inHand.add(c.uid);
@@ -394,11 +445,15 @@ interface ScoreSnapshot {
   totalPower: Record<PlayerId, number>;
 }
 
+const scoreCache = new WeakMap<GameState, ScoreSnapshot>();
+
 /**
  * Compute power per lane / total, taking ongoing abilities into account.
  * This is the canonical source for what the UI should display.
  */
 export function scoreSnapshot(state: GameState): ScoreSnapshot {
+  const cached = scoreCache.get(state);
+  if (cached) return cached;
   const ongoing = computeOngoing(state);
   const lanePower: Array<Record<PlayerId, number>> = [];
   const totalPower: Record<PlayerId, number> = { player: 0, ai: 0 };
@@ -414,7 +469,9 @@ export function scoreSnapshot(state: GameState): ScoreSnapshot {
     totalPower.player += pPow;
     totalPower.ai += aPow;
   }
-  return { lanePower, totalPower };
+  const snap = { lanePower, totalPower };
+  scoreCache.set(state, snap);
+  return snap;
 }
 
 function sumLanePower(

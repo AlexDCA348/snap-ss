@@ -5,8 +5,8 @@ import {
   resolveRevealedCardOnLane,
 } from './locationEffects';
 import { resolveShuraRevealThenDestroy } from './abilities';
-import { getRevealOrder } from './engine';
-import { appendRevealedToSide } from './laneRules';
+import { bounceUnplacedReveal, getRevealOrder } from './engine';
+import { appendRevealedToSide, canAddRevealedToSide } from './laneRules';
 import type { CardInstance, GameState, LocationIndex, PlayerId } from './types';
 import { SHURA_DEF_ID } from './shuraBlade';
 
@@ -126,6 +126,16 @@ export function buildRevealTimeline(
         if (!revealed) continue;
 
         const flipped: CardInstance = { ...pending, revealed: true };
+        if (!canAddRevealedToSide(s, lane, pid)) {
+          s = bounceUnplacedReveal(s, pid, lane, pending);
+          frames.push({
+            state: s,
+            side: pid,
+            lane,
+            uid: pending.uid,
+          });
+          continue;
+        }
         let stateBeforeEffect = appendRevealedToSide(s, lane, pid, flipped);
         stateBeforeEffect = withoutPending(stateBeforeEffect, pid, lane, pending.uid);
 
@@ -307,6 +317,17 @@ export function enumerateRevealSteps(
         if (!revealed) continue;
 
         const flipped: CardInstance = { ...pending, revealed: true };
+        if (!canAddRevealedToSide(s, lane, pid)) {
+          s = bounceUnplacedReveal(s, pid, lane, pending);
+          steps.push({
+            pending,
+            revealed,
+            side: pid,
+            lane,
+            stateBeforeEffect: s,
+          });
+          continue;
+        }
         const stateBeforeEffect = withoutPending(
           appendRevealedToSide(s, lane, pid, flipped),
           pid,

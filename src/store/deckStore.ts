@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { STARTER_CARD_IDS } from '../collection/config/starterCards';
 import { useCollectionStore } from './collectionStore';
 import {
   DECK_SIZE,
@@ -25,8 +26,32 @@ function emptySlot(index: number): SavedDeck {
   };
 }
 
+function starterDeckIds(): string[] {
+  return STARTER_CARD_IDS.slice(0, DECK_SIZE);
+}
+
 function defaultSlots(): SavedDeck[] {
-  return Array.from({ length: DECK_SLOT_COUNT }, (_, i) => emptySlot(i));
+  return Array.from({ length: DECK_SLOT_COUNT }, (_, i) =>
+    i === 0
+      ? {
+          name: 'Deck 1',
+          cardIds: starterDeckIds(),
+          updatedAt: Date.now(),
+        }
+      : emptySlot(i),
+  );
+}
+
+function seedEmptySlots(slots: SavedDeck[]): SavedDeck[] {
+  if (slots.some((s) => s.cardIds.length > 0)) return slots;
+  const next = slots.slice();
+  next[0] = {
+    ...(next[0] ?? emptySlot(0)),
+    name: next[0]?.name || 'Deck 1',
+    cardIds: starterDeckIds(),
+    updatedAt: Date.now(),
+  };
+  return next;
 }
 
 interface DeckStore {
@@ -193,6 +218,10 @@ export const useDeckStore = create<DeckStore>()(
         activeSlotIndex: state.activeSlotIndex,
         editingSlotIndex: state.editingSlotIndex,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        state.slots = seedEmptySlots(state.slots);
+      },
     },
   ),
 );
