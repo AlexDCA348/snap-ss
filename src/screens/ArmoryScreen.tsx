@@ -48,10 +48,10 @@ export function ArmoryScreen() {
   return (
     <div
       className={[
-        'collection-screen relative min-h-screen overflow-hidden',
+        'collection-screen relative min-h-screen overflow-y-auto overflow-x-hidden',
         mini
-          ? 'pt-[max(0.75rem,env(safe-area-inset-top))] pb-20'
-          : 'pt-[max(1.5rem,env(safe-area-inset-top))] pb-24',
+          ? 'pt-[max(0.75rem,env(safe-area-inset-top))] pb-28'
+          : 'pt-[max(1.5rem,env(safe-area-inset-top))] pb-32',
       ].join(' ')}
     >
       <MainMenuBackground chapterId={activeChapterId} />
@@ -117,7 +117,7 @@ export function ArmoryScreen() {
               ×
             </span>
             <span className="text-[10px] uppercase tracking-wider text-ui-muted">
-              Close
+              Fermer
             </span>
           </button>
         </div>

@@ -86,7 +86,7 @@ export function CardArt({
         key={src}
         src={src}
         alt=""
-        loading="lazy"
+        loading="eager"
         decoding="async"
         draggable={false}
         onError={() => setCandidateIndex((i) => i + 1)}

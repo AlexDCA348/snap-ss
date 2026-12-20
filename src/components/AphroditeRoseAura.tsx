@@ -8,7 +8,7 @@ interface Props {
 
 /** Nuage de pétales rouges flous — tapis de roses d’Aphrodite. */
 export function AphroditeRoseAura({ active, compact = false }: Props) {
-  const particleCount = compact ? 20 : 32;
+  const particleCount = compact ? 10 : 18;
 
   return (
     <AnimatePresence>

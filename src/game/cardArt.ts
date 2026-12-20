@@ -24,21 +24,23 @@ function artBasePath(rel: string): string {
   return rel.replace(/\.(png|jpe?g|webp)$/i, '');
 }
 
-function resolveArtBase(defId: string): string | null {
-  const rel = resolveArtRel(defId);
-  if (!rel) return null;
-  return artBasePath(rel);
-}
-
 /**
- * URLs à essayer dans l'ordre (PNG d'abord). L'image charge la première qui existe ;
- * les autres déclenchent onError puis passage au format suivant.
+ * URLs à essayer. Si le manifeste indique déjà l’extension, on la sert en premier
+ * pour éviter les 404 PNG systématiques.
  */
 export function getCardArtCandidates(defId: string): string[] {
-  const basePath = resolveArtBase(defId);
-  if (!basePath) return [];
+  const rel = resolveArtRel(defId);
+  if (!rel) return [];
   const base = import.meta.env.BASE_URL;
   const bust = `?v=${encodeURIComponent(__BUILD_STAMP__)}`;
+  const hasExt = /\.(png|jpe?g|webp)$/i.test(rel);
+  if (hasExt) {
+    const basePath = artBasePath(rel);
+    const preferred = rel.slice(basePath.length).toLowerCase();
+    const rest = ART_EXT_PRIORITY.filter((ext) => ext !== preferred);
+    return [`${base}${rel}${bust}`, ...rest.map((ext) => `${base}${basePath}${ext}${bust}`)];
+  }
+  const basePath = artBasePath(rel);
   return ART_EXT_PRIORITY.map((ext) => `${base}${basePath}${ext}${bust}`);
 }
 

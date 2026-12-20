@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { getCardDef } from '../game/cards';
 import { handCardSize } from '../game/cardSizes';
-import type { CardInstance } from '../game/types';
+import type { CardInstance, GameState } from '../game/types';
 import { useGame } from '../store/gameStore';
 import { getEffectiveCost, computeOngoing, effectivePower } from '../game/abilities';
 import { aresDisplayPower, isAresCard } from '../game/aresInferno';
@@ -21,6 +21,7 @@ interface Props {
   compact?: boolean;
   mini?: boolean;
   selectedUid?: string | null;
+  onSelectCard?: (uid: string) => void;
   onPointerDownCard?: (
     uid: string,
     e: ReactPointerEvent<HTMLElement>,
@@ -40,9 +41,12 @@ export function Hand({
   compact = false,
   mini = false,
   selectedUid = null,
+  onSelectCard,
   onPointerDownCard,
 }: Props) {
   const inspectCard = useGame((s) => s.inspectCard);
+  const state = useGame((s) => s.state);
+  const ongoing = computeOngoing(state);
   const cardSize = handCardSize(compact, mini);
 
   const scrollable = compact || hand.length > 5;
@@ -76,9 +80,12 @@ export function Hand({
             compact={compact}
             scrollable={scrollable}
             selected={selectedUid === card.uid}
+            state={state}
+            ongoing={ongoing}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
             onInspect={() => inspectCard(card.uid)}
+            onSelectCard={onSelectCard}
             onPointerDownCard={onPointerDownCard}
           />
         ))}
@@ -103,9 +110,12 @@ function HandCard({
   compact,
   scrollable,
   selected,
+  state,
+  ongoing,
   onDragStart,
   onDragEnd,
   onInspect,
+  onSelectCard,
   onPointerDownCard,
 }: {
   card: CardInstance;
@@ -118,17 +128,18 @@ function HandCard({
   compact: boolean;
   scrollable: boolean;
   selected: boolean;
+  state: GameState;
+  ongoing: ReturnType<typeof computeOngoing>;
   onDragStart: (uid: string) => void;
   onDragEnd: () => void;
   onInspect: () => void;
+  onSelectCard?: (uid: string) => void;
   onPointerDownCard?: (
     uid: string,
     e: ReactPointerEvent<HTMLElement>,
   ) => void;
 }) {
   const def = getCardDef(card.defId);
-  const state = useGame((s) => s.state);
-  const ongoing = computeOngoing(state);
   const displayPower = isAresCard(card.defId)
     ? aresDisplayPower(card, state)
     : effectivePower(card, ongoing);
@@ -148,7 +159,9 @@ function HandCard({
       <div
         draggable={useDrag}
         data-hand-card={card.uid}
-        className="relative select-none"
+        data-hand-cost={effectiveCost}
+        data-hand-affordable={affordable ? '1' : '0'}
+        className="relative select-none group"
         style={{ touchAction: touchPlay && affordable ? 'none' : undefined }}
         onDragStart={(e) => {
           if (!useDrag) {
@@ -165,6 +178,9 @@ function HandCard({
             ? (e) => onPointerDownCard(card.uid, e)
             : undefined
         }
+        onClick={() => {
+          if (touchPlay && !affordable) onInspect();
+        }}
       >
         <CardView
           card={card}
@@ -182,23 +198,33 @@ function HandCard({
           selected={selected}
           onClick={() => {
             if (touchPlay) return;
-            onInspect();
+            if (!affordable) {
+              onInspect();
+              return;
+            }
+            onSelectCard?.(card.uid);
           }}
         />
-        {touchPlay && selected ? (
-          <button
-            type="button"
-            aria-label={`Détail : ${def.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onInspect();
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute -top-1 -right-1 z-30 w-5 h-5 rounded-full bg-black/80 border border-gold-400/60 text-[10px] text-gold-200 touch-manipulation"
-          >
-            ⓘ
-          </button>
-        ) : null}
+        <button
+          type="button"
+          aria-label={`Détail : ${def.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onInspect();
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className={[
+            'absolute z-30 rounded-full bg-black/80 border border-gold-400/60 text-gold-200 touch-manipulation',
+            compact
+              ? '-top-2 -right-2 min-w-8 min-h-8 w-8 h-8 text-[11px]'
+              : 'top-1 right-1 w-6 h-6 text-[10px]',
+            !compact && !selected && affordable
+              ? 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+              : 'opacity-95',
+          ].join(' ')}
+        >
+          ⓘ
+        </button>
       </div>
     </motion.div>
   );

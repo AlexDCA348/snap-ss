@@ -92,6 +92,8 @@ export interface PersistedCollectionState {
   version: number;
   collection: PlayerCollection;
   lastRewardedMatchSerial: number;
+  /** Récompense de victoire non encore fermée (survit au refresh). */
+  pendingReward?: Reward | null;
 }
 
 export interface DropRateEntry {

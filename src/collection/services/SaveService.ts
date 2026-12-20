@@ -52,7 +52,16 @@ export function hydrateCollectionState(
       typeof data.lastRewardedMatchSerial === 'number'
         ? data.lastRewardedMatchSerial
         : -1,
+    pendingReward: isRewardLike(data.pendingReward) ? data.pendingReward : null,
   };
+}
+
+function isRewardLike(value: unknown): value is NonNullable<
+  PersistedCollectionState['pendingReward']
+> {
+  if (!value || typeof value !== 'object') return false;
+  const reward = value as { fragment?: { id?: unknown } };
+  return typeof reward.fragment?.id === 'string';
 }
 
 export function serializeCollectionState(
@@ -62,5 +71,6 @@ export function serializeCollectionState(
     version: COLLECTION_SCHEMA_VERSION,
     collection: state.collection,
     lastRewardedMatchSerial: state.lastRewardedMatchSerial,
+    pendingReward: state.pendingReward ?? null,
   };
 }

@@ -1,9 +1,11 @@
 import { useMemo, useEffect, useState } from 'react';
 import { canPlay } from '../game/engine';
 import { listAthenaRippleSources } from '../game/athenaWave';
+import { listBlackAndromedaVineSources } from '../game/blackAndromedaVines';
 import type { GameState, LocationIndex } from '../game/types';
 import { useGame } from '../store/gameStore';
 import { AthenaRippleOverlay } from './AthenaRippleOverlay';
+import { BlackAndromedaVineOverlay } from './BlackAndromedaVineOverlay';
 import { LocationView } from './LocationView';
 
 interface Props {
@@ -12,7 +14,6 @@ interface Props {
   onUnplay: (uid: string) => void;
   draggingCard: { uid: string; cost: number } | null;
   hoverLane?: LocationIndex | null;
-  touchPlay?: boolean;
   compact?: boolean;
   mini?: boolean;
 }
@@ -23,12 +24,15 @@ export function Board({
   onUnplay,
   draggingCard,
   hoverLane = null,
-  touchPlay,
   compact = false,
   mini = false,
 }: Props) {
   const athenaSources = useMemo(
     () => listAthenaRippleSources(state),
+    [state],
+  );
+  const blackAndromedaVines = useMemo(
+    () => listBlackAndromedaVineSources(state),
     [state],
   );
   const aldebaranBursts = useGame((s) => s.aldebaranImpactBursts);
@@ -71,7 +75,6 @@ export function Board({
             onUnplay={onUnplay}
             canDropPreview={canDrop}
             hoverLane={hoverLane}
-            touchPlay={touchPlay}
             compact={compact}
             mini={mini}
           />
@@ -79,6 +82,10 @@ export function Board({
       })}
       </div>
       <AthenaRippleOverlay sources={athenaSources} compact={compact} />
+      <BlackAndromedaVineOverlay
+        sources={blackAndromedaVines}
+        compact={compact}
+      />
     </div>
   );
 }

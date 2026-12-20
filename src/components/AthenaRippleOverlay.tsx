@@ -83,14 +83,12 @@ export function AthenaRippleOverlay({ sources, compact = false }: Props) {
     });
     const timer = window.setTimeout(run, 48);
     window.addEventListener('resize', run);
-    window.addEventListener('scroll', run, true);
 
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       window.removeEventListener('resize', run);
-      window.removeEventListener('scroll', run, true);
     };
   }, [sourceKey, sources]);
 

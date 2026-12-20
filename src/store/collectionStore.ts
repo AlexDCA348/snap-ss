@@ -92,6 +92,7 @@ export const useCollectionStore = create<CollectionStore>()(
           version: COLLECTION_SCHEMA_VERSION,
           collection: state.collection,
           lastRewardedMatchSerial: state.lastRewardedMatchSerial,
+          pendingReward: state.pendingReward,
         }),
       merge: (persisted, current) => {
         const hydrated = hydrateCollectionState(persisted, ARMOR_CATALOG);
@@ -99,7 +100,7 @@ export const useCollectionStore = create<CollectionStore>()(
           ...current,
           collection: hydrated.collection,
           lastRewardedMatchSerial: hydrated.lastRewardedMatchSerial,
-          pendingReward: null,
+          pendingReward: hydrated.pendingReward ?? null,
           craftFeedback: null,
         };
       },

@@ -1,7 +1,9 @@
-import { matchesCoarsePointer } from './useCoarsePointer';
+import { useCoarsePointer } from './useCoarsePointer';
+import { useCompactUi } from './useCompactUi';
 
-/** Tap-to-play / drag tactile — appareil à pointeur grossier uniquement. */
+/** Tap-to-play / drag tactile — pointeur grossier ou layout compact. */
 export function useTouchPlayMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  return matchesCoarsePointer();
+  const compact = useCompactUi();
+  const coarse = useCoarsePointer();
+  return compact || coarse;
 }

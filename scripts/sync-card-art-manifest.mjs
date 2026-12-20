@@ -12,16 +12,25 @@ const outDir = path.join(root, 'public', 'cards');
 const manifestPath = path.join(root, 'src', 'game', 'cardArtManifest.json');
 
 const ART_FILE = /^([a-z0-9-]+)\.(png|jpe?g|webp)$/i;
+const EXT_PRIORITY = ['.png', '.jpg', '.jpeg', '.webp'];
 
 export function buildManifestFromDisk() {
-  const ids = new Set();
+  const filesById = new Map();
   for (const file of fs.readdirSync(outDir)) {
     const m = file.match(ART_FILE);
-    if (m) ids.add(m[1]);
+    if (!m) continue;
+    const id = m[1];
+    const ext = `.${m[2].toLowerCase()}`;
+    const list = filesById.get(id) ?? [];
+    list.push(ext === '.jpeg' ? '.jpg' : ext);
+    filesById.set(id, list);
   }
   const manifest = {};
-  for (const id of [...ids].sort()) {
-    manifest[id] = `cards/${id}`;
+  for (const id of [...filesById.keys()].sort()) {
+    const exts = filesById.get(id);
+    const preferred =
+      EXT_PRIORITY.find((ext) => exts.includes(ext)) ?? exts[0] ?? '';
+    manifest[id] = preferred ? `cards/${id}${preferred}` : `cards/${id}`;
   }
   return manifest;
 }

@@ -74,6 +74,11 @@ import {
   type BlackPegasusCostBurst,
 } from '../game/blackPegasusCost';
 import {
+  collectSagittariusArmorMergeBursts,
+  SAGITTARIUS_ARMOR_MERGE_MS,
+  type SagittariusArmorMergeBurst,
+} from '../game/sagittariusArmorMerge';
+import {
   collectAldebaranRevealImpacts,
   ALDEBARAN_IMPACT_MS,
   type AldebaranImpactBurst,
@@ -120,7 +125,16 @@ import type { GameState, LocationIndex, PlayerId } from '../game/types';
 const REVEAL_STEP_MS = 520;
 /** Pause supplémentaire quand une carte déclenche un effet au révélé. */
 const REVEAL_EFFECT_PAUSE_MS = 420;
+import { DECK_SIZE, shufflePlayableIds } from '../game/deckPool';
 import { useDeckStore } from './deckStore';
+
+/** Incrémenté pour invalider les timeouts de révélation encore en vol. */
+let revealSeq = 0;
+
+function bumpRevealSeq(): number {
+  revealSeq += 1;
+  return revealSeq;
+}
 
 interface GameStore {
   state: GameState;
@@ -150,6 +164,8 @@ interface GameStore {
   siriusBloomBursts: SiriusBloomBurst[];
   /** Pégase Noir — blob rouge vers la main adverse. */
   blackPegasusCostBursts: BlackPegasusCostBurst[];
+  /** Armure du Sagittaire — pièces d’armure + halo. */
+  sagittariusArmorMergeBursts: SagittariusArmorMergeBurst[];
   /** Fantômes DeathMask — révélé uniquement. */
   deathmaskSoulBursts: DeathmaskSoulBurst[];
   /** Aldébaran — atterrissage lourd au révélé. */
@@ -184,6 +200,8 @@ interface GameStore {
   endTurn: () => void;
   inspectCard: (uid: string | null) => void;
   inspectLocation: (lane: LocationIndex | null) => void;
+  /** Annule l’animation de révélation (retour menu, nouvelle partie). */
+  abortReveal: () => void;
 }
 
 export const useGame = create<GameStore>((set, get) => ({
@@ -200,7 +218,8 @@ export const useGame = create<GameStore>((set, get) => ({
   shuraBladeBursts: [],
   shuraSummonBursts: [],
   siriusBloomBursts: [],
-      blackPegasusCostBursts: [],
+  blackPegasusCostBursts: [],
+  sagittariusArmorMergeBursts: [],
   deathmaskSoulBursts: [],
   aldebaranImpactBursts: [],
   ichiClawBursts: [],
@@ -215,12 +234,41 @@ export const useGame = create<GameStore>((set, get) => ({
   lastInfinityRealConditions: false,
   inspectedUid: null,
   inspectedLane: null,
+  abortReveal: () => {
+    bumpRevealSeq();
+    set({
+      resolving: false,
+      ptolemyArrowBursts: [],
+      miloImpactBursts: [],
+      aioliaPlasmaBursts: [],
+      babelFireballBursts: [],
+      aiolosArrowBursts: [],
+      ikkiPhoenixBursts: [],
+      jamianCrowBursts: [],
+      shiryuDragonBursts: [],
+      shuraBladeBursts: [],
+      shuraSummonBursts: [],
+      siriusBloomBursts: [],
+      blackPegasusCostBursts: [],
+      sagittariusArmorMergeBursts: [],
+      deathmaskSoulBursts: [],
+      aldebaranImpactBursts: [],
+      ichiClawBursts: [],
+      hyogaFrostBursts: [],
+      sagaDuplicateBursts: [],
+      capellaDiskBursts: [],
+      guiltySacrificeBursts: [],
+      danteChainBursts: [],
+      andromedaRelocateBursts: [],
+    });
+  },
   newGame: () => {
+    bumpRevealSeq();
     const deckStore = useDeckStore.getState();
     const active = deckStore.getActiveDeck();
     const playerDeckIds = deckStore.isActiveDeckValid()
       ? active.cardIds
-      : undefined;
+      : shufflePlayableIds(DECK_SIZE);
     set((s) => ({
       matchSerial: s.matchSerial + 1,
       lastInfinityDeckIds: null,
@@ -239,6 +287,7 @@ export const useGame = create<GameStore>((set, get) => ({
       shuraSummonBursts: [],
       siriusBloomBursts: [],
       blackPegasusCostBursts: [],
+      sagittariusArmorMergeBursts: [],
       deathmaskSoulBursts: [],
       aldebaranImpactBursts: [],
       ichiClawBursts: [],
@@ -253,6 +302,7 @@ export const useGame = create<GameStore>((set, get) => ({
     }));
   },
   newInfinityGame: (deckIds, realConditions = false) => {
+    bumpRevealSeq();
     const ids = deckIds.slice(0, 12);
     set((s) => ({
       matchSerial: s.matchSerial + 1,
@@ -276,6 +326,7 @@ export const useGame = create<GameStore>((set, get) => ({
       shuraSummonBursts: [],
       siriusBloomBursts: [],
       blackPegasusCostBursts: [],
+      sagittariusArmorMergeBursts: [],
       deathmaskSoulBursts: [],
       aldebaranImpactBursts: [],
       ichiClawBursts: [],
@@ -300,6 +351,7 @@ export const useGame = create<GameStore>((set, get) => ({
   endTurn: () => {
     const { state: current, resolving } = get();
     if (current.phase !== 'play' || resolving) return;
+    const seq = bumpRevealSeq();
     set({
       resolving: true,
       inspectedUid: null,
@@ -316,6 +368,7 @@ export const useGame = create<GameStore>((set, get) => ({
       shuraSummonBursts: [],
       siriusBloomBursts: [],
       blackPegasusCostBursts: [],
+      sagittariusArmorMergeBursts: [],
       deathmaskSoulBursts: [],
       aldebaranImpactBursts: [],
       ichiClawBursts: [],
@@ -328,6 +381,7 @@ export const useGame = create<GameStore>((set, get) => ({
     });
     // Run AI in a microtask so the "thinking" indicator shows up.
     setTimeout(() => {
+      if (seq !== revealSeq) return;
       const afterAi = aiTakeTurn(current);
       const afterReveal = endTurn(afterAi);
       const timeline = buildRevealTimeline(afterAi, afterReveal);
@@ -348,6 +402,10 @@ export const useGame = create<GameStore>((set, get) => ({
         ...collectCosmosRevealBlooms(afterAi, afterReveal),
       ];
       const blackPegasusBursts = collectBlackPegasusCostBursts(afterAi, afterReveal);
+      const sagittariusBursts = collectSagittariusArmorMergeBursts(
+        afterAi,
+        afterReveal,
+      );
       const deathmaskBursts = collectDeathmaskRevealSouls(afterAi, afterReveal);
       const aldebaranBursts = collectAldebaranRevealImpacts(afterAi, afterReveal);
       const ichiBursts = collectIchiRevealClaws(afterAi, afterReveal);
@@ -360,6 +418,7 @@ export const useGame = create<GameStore>((set, get) => ({
 
       const clearBurst = (sourceUid: string, durationMs: number) => {
         setTimeout(() => {
+          if (seq !== revealSeq) return;
           set((prev) => ({
             ptolemyArrowBursts: prev.ptolemyArrowBursts.filter(
               (b) => b.sourceUid !== sourceUid,
@@ -392,6 +451,9 @@ export const useGame = create<GameStore>((set, get) => ({
               (b) => b.sourceUid !== sourceUid,
             ),
             blackPegasusCostBursts: prev.blackPegasusCostBursts.filter(
+              (b) => b.sourceUid !== sourceUid,
+            ),
+            sagittariusArmorMergeBursts: prev.sagittariusArmorMergeBursts.filter(
               (b) => b.sourceUid !== sourceUid,
             ),
             deathmaskSoulBursts: prev.deathmaskSoulBursts.filter(
@@ -451,6 +513,9 @@ export const useGame = create<GameStore>((set, get) => ({
           : [];
         const stepSirius = siriusBursts.filter((b) => b.sourceUid === frame.uid);
         const stepBlackPegasus = blackPegasusBursts.filter((b) => b.sourceUid === frame.uid);
+        const stepSagittarius = sagittariusBursts.filter(
+          (b) => b.sourceUid === frame.uid,
+        );
         const stepDeathmask = deathmaskBursts.filter((b) => b.sourceUid === frame.uid);
         const stepAldebaran = aldebaranBursts.filter((b) => b.sourceUid === frame.uid);
         const stepIchi = ichiBursts.filter((b) => b.sourceUid === frame.uid);
@@ -479,11 +544,13 @@ export const useGame = create<GameStore>((set, get) => ({
             stepGuilty.length +
             stepDante.length +
             stepSirius.length +
-            stepBlackPegasus.length >
+            stepBlackPegasus.length +
+            stepSagittarius.length >
           0;
 
         const at = elapsed;
         setTimeout(() => {
+          if (seq !== revealSeq) return;
           set((prev) => ({
             state: frame.state,
             ptolemyArrowBursts: [...prev.ptolemyArrowBursts, ...stepPtolemy],
@@ -499,6 +566,10 @@ export const useGame = create<GameStore>((set, get) => ({
             blackPegasusCostBursts: [
               ...prev.blackPegasusCostBursts,
               ...stepBlackPegasus,
+            ],
+            sagittariusArmorMergeBursts: [
+              ...prev.sagittariusArmorMergeBursts,
+              ...stepSagittarius,
             ],
             deathmaskSoulBursts: [...prev.deathmaskSoulBursts, ...stepDeathmask],
             aldebaranImpactBursts: [...prev.aldebaranImpactBursts, ...stepAldebaran],
@@ -526,6 +597,9 @@ export const useGame = create<GameStore>((set, get) => ({
           if (stepShuraSummon.length) clearBurst(frame.uid, SHURA_SUMMON_MS);
           if (stepSirius.length) clearBurst(frame.uid, SIRIUS_BLOOM_MS);
           if (stepBlackPegasus.length) clearBurst(frame.uid, BLACK_PEGASUS_COST_MS);
+          if (stepSagittarius.length) {
+            clearBurst(frame.uid, SAGITTARIUS_ARMOR_MERGE_MS);
+          }
           if (stepDeathmask.length) clearBurst(frame.uid, DEATHMASK_SOULS_MS);
           if (stepAldebaran.length) clearBurst(frame.uid, ALDEBARAN_IMPACT_MS);
           if (stepIchi.length) {
@@ -567,16 +641,22 @@ export const useGame = create<GameStore>((set, get) => ({
 
       // 3) Résolution finale : Jamian, comète Shiryu, phénix Ikki, tour suivant.
       setTimeout(() => {
+        if (seq !== revealSeq) return;
         if (jamianBursts.length > 0) {
           set({
             state: beforeJamian,
-            resolving: false,
+            resolving: true,
             shiryuDragonBursts: shiryuBursts,
             ikkiPhoenixBursts: ikkiBursts,
             jamianCrowBursts: jamianBursts,
           });
           setTimeout(() => {
-            set({ state: afterReveal, jamianCrowBursts: [] });
+            if (seq !== revealSeq) return;
+            set({
+              state: afterReveal,
+              resolving: false,
+              jamianCrowBursts: [],
+            });
           }, JAMIAN_CROWS_MS);
         } else {
           set({
@@ -588,10 +668,16 @@ export const useGame = create<GameStore>((set, get) => ({
           });
         }
         if (shiryuBursts.length > 0) {
-          setTimeout(() => set({ shiryuDragonBursts: [] }), SHIRYU_DRAGON_MS);
+          setTimeout(() => {
+            if (seq !== revealSeq) return;
+            set({ shiryuDragonBursts: [] });
+          }, SHIRYU_DRAGON_MS);
         }
         if (ikkiBursts.length > 0) {
-          setTimeout(() => set({ ikkiPhoenixBursts: [] }), IKKI_PHOENIX_MS);
+          setTimeout(() => {
+            if (seq !== revealSeq) return;
+            set({ ikkiPhoenixBursts: [] });
+          }, IKKI_PHOENIX_MS);
         }
       }, elapsed);
     }, 600);
